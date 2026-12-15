@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
 
+// Includes deletions and renames, which can break types in untouched files.
+export function listChangedPaths() {
+  return execFileSync("git", ["diff", "--cached", "--name-only", "-z"], {
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean);
+}
+
 // Reads the staged blobs with two git processes total, however many files.
 export function readStagedFiles(isExempt = () => false) {
   const paths = execFileSync(

@@ -31,7 +31,7 @@ discounts in cents and round once with `Math.round` at the point of sale.
 Use `formatPrice(cents)` to display amounts. Floating-point dollar amounts
 introduce rounding errors, and SQLite has no true decimal type.
 
-## Use the existing Prettier configuration
+## Use the existing Biome configuration
 
-Format files with Prettier and the repository's existing `.prettierrc`.
+Format files with Biome and the repository's existing `biome.json`.
 Do not change its settings to suit personal formatting preferences.
