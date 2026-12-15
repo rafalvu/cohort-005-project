@@ -1,3 +1,4 @@
+import { isNotificationsEnabled } from "~/lib/notification-gate.server";
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useRevalidator } from "react-router";
 import type { Route } from "./+types/layout.app";
@@ -208,7 +209,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     : [];
 
   const notificationsEnabled =
-    process.env.CADENCE_NOTIFICATIONS_ENABLED === "true" && !!currentUser;
+    isNotificationsEnabled() && !!currentUser;
   const unreadCount =
     notificationsEnabled && currentUserId
       ? (

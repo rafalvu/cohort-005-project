@@ -1,3 +1,4 @@
+import { isNotificationsEnabled } from "~/lib/notification-gate.server";
 import {
   and,
   asc,
@@ -430,7 +431,7 @@ export function raiseRefundRequest(
       .returning()
       .get();
 
-    if (process.env.CADENCE_NOTIFICATIONS_ENABLED === "true") {
+    if (isNotificationsEnabled()) {
       const recipients = tx
         .select({ id: users.id })
         .from(users)
@@ -832,7 +833,7 @@ function createDecisionNotification(
   kind: "refund_approved" | "refund_declined",
   now: Date
 ) {
-  if (process.env.CADENCE_NOTIFICATIONS_ENABLED !== "true") return;
+  if (!isNotificationsEnabled()) return;
 
   createNotifications(
     tx,
