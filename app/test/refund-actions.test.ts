@@ -18,10 +18,11 @@ import {
 } from "~/db/schema";
 import { setCurrentUserId } from "~/lib/session";
 import { listStoredNotifications } from "~/lib/notifications.server";
-import type { Email, MailTransport } from "~/lib/mailer.server";
+import { MailError, type Email, type MailTransport } from "~/lib/mailer.server";
 const holder = vi.hoisted(() => ({
   db: undefined as ReturnType<typeof createTestDb> | undefined,
   emails: [] as Email[],
+  failWith: null as unknown,
 }));
 vi.mock("~/db", () => ({
   get db() {
@@ -33,6 +34,7 @@ vi.mock("~/lib/mailer.server", async (original) => {
   const transport: MailTransport = {
     async send(email) {
       expect(database().$client.inTransaction).toBe(false);
+      if (holder.failWith) throw holder.failWith;
       holder.emails.push(email);
     },
   };
@@ -58,6 +60,7 @@ beforeEach(() => {
   holder.db = createTestDb();
   fixture = seedBaseData(database());
   holder.emails = [];
+  holder.failWith = null;
   purchaseId = database()
     .insert(purchases)
     .values({
@@ -256,6 +259,41 @@ test("overlapping Platform Admin buyer is excluded from their request and own de
     fixture.user.email,
     fixture.user.email,
   ]);
+});
+test.each([
+  ["rejected", "failed"],
+  ["timeout", "unconfirmed"],
+  ["configuration", "failed"],
+] as const)(
+  "%s email failure after commit keeps the request and Notifications",
+  async (category, code) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    holder.failWith = new MailError(category);
+    const response = (await requestRefund(
+      fixture.user.id,
+      requestFields()
+    )) as Response;
+    expect(response.headers.get("Location")).toBe(
+      `/settings?refund_email=${code}`
+    );
+    expect(await review()).toHaveLength(1);
+    for (const id of platformAdminIds) expect(history(id)).toHaveLength(1);
+    expect(holder.emails).toHaveLength(0);
+  }
+);
+test("a decision email failure still reports the committed decision", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await requestRefund(fixture.user.id, requestFields());
+  const [request] = await review();
+  holder.failWith = new MailError("timeout");
+  const result = (await decideRefund(platformAdminIds[0], {
+    intent: "approve",
+    refundRequestId: String(request.id),
+    note: "",
+  })) as { success: boolean; emailWarning: string };
+  expect(result.success).toBe(true);
+  expect(result.emailWarning).toContain("could not confirm");
+  expect(history(fixture.user.id)).toHaveLength(1);
 });
 test("concurrent request submissions save and email once", async () => {
   const results = await Promise.allSettled([

@@ -21,7 +21,7 @@ import {
   type RefundRequestForReview,
 } from "~/lib/refunds.server";
 import { RULE_BREAK_LABELS } from "~/lib/refund-rules";
-import { sendEmail } from "~/lib/mailer.server";
+import { deliverAfterCommit } from "~/lib/email-delivery.server";
 
 const refundFilterSchema = z.nativeEnum(RefundStatus).catch(RefundStatus.Open);
 
@@ -141,7 +141,10 @@ export async function action({ request }: Route.ActionArgs) {
     throw data(result.error, { status: result.status });
   }
 
-  await sendEmail(result.email);
+  const delivery = await deliverAfterCommit(
+    result.email,
+    `refund-decision:${refundRequestId}`
+  );
 
   return {
     success: true,
@@ -149,6 +152,7 @@ export async function action({ request }: Route.ActionArgs) {
       intent === "approve"
         ? "Refund request approved."
         : "Refund request declined.",
+    emailWarning: delivery.warning,
   };
 }
 
@@ -282,6 +286,7 @@ function RefundRequestCard({
   useEffect(() => {
     if (fetcher.state !== "idle" || !fetcher.data) return;
     toast.success(fetcher.data.message);
+    if (fetcher.data.emailWarning) toast.warning(fetcher.data.emailWarning);
   }, [fetcher.state, fetcher.data]);
 
   function decide(intent: "approve" | "decline") {
