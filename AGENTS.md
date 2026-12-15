@@ -5,6 +5,10 @@ Do these checks in this order before you report a change to `app/` as complete:
 1. `npm run typecheck`
 2. `npm run test`
 
+## Pre-commit checks
+
+Before every commit, run `npm run check` against the staged changes. It runs Prettier on the staged files and rejects any file over 5000 tokens (estimated as bytes / 4). If it fails, fix the issue (format with `npx prettier --write`, or split the oversized file as the error message describes), stage the corrections, and rerun. The `.githooks/pre-commit` hook runs the same check; never bypass it with `--no-verify`.
+
 ## When something breaks
 
 | Symptom                                         | Cause                                                                                                  |
