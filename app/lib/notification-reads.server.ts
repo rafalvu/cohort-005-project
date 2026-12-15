@@ -1,4 +1,4 @@
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { db } from "~/db";
 import {
   comments,
@@ -17,6 +17,7 @@ import {
 } from "~/db/schema";
 import { listRefundRequestsForReview } from "~/lib/refunds.server";
 import { getAccess } from "~/lib/access.server";
+import { notRetentionExpired } from "~/lib/notification-lifecycle.server";
 
 export async function resolveNotification(
   request: Request,
@@ -178,5 +179,63 @@ export async function resolveNotification(
     href: `/courses/${course.slug}/lessons/${lesson.id}?questionId=${question.id}`,
     body: question.deletedAt ? null : question.body,
     reply: reply ? { id: reply.id, body: reply.body } : null,
+  };
+}
+
+export type NotificationCursor = { createdAt: string; id: number };
+
+/** Eligible, authorized history for one recipient; shared by the API and the page. */
+export async function listNotifications(
+  request: Request,
+  recipientId: number,
+  options: {
+    id?: number;
+    limit: number;
+    filter: "all" | "unread";
+    cursor: NotificationCursor | null;
+  }
+) {
+  const rows = db
+    .select()
+    .from(notifications)
+    .where(
+      and(eq(notifications.recipientId, recipientId), notRetentionExpired())
+    )
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
+    .all();
+  const items = [];
+  for (const row of rows) {
+    const target = await resolveNotification(request, row);
+    if (target)
+      items.push({
+        id: row.id,
+        kind: row.kind,
+        createdAt: row.createdAt,
+        readAt: row.readAt,
+        target,
+      });
+  }
+  const item =
+    options.id === undefined
+      ? null
+      : (items.find((item) => item.id === options.id) ?? null);
+  const { cursor } = options;
+  const candidates = items.filter(
+    (item) =>
+      (options.filter === "all" || item.readAt === null) &&
+      (!cursor ||
+        item.createdAt < cursor.createdAt ||
+        (item.createdAt === cursor.createdAt && item.id < cursor.id))
+  );
+  const page = candidates.slice(0, options.limit);
+  const last = page.at(-1);
+  return {
+    item,
+    items: page,
+    unreadCount: items.filter((item) => item.readAt === null).length,
+    nextCursor:
+      candidates.length > options.limit && last
+        ? JSON.stringify({ createdAt: last.createdAt, id: last.id })
+        : null,
   };
 }

@@ -1,11 +1,14 @@
-import { and, desc, eq, lte, isNull, max } from "drizzle-orm";
+import { and, eq, lte, isNull, max } from "drizzle-orm";
 import { data, type LoaderFunctionArgs } from "react-router";
 import { z } from "zod";
 import { db } from "~/db";
 import { notifications, users } from "~/db/schema";
 import { requireUserId } from "~/lib/access.server";
 import { notRetentionExpired } from "~/lib/notification-lifecycle.server";
-import { resolveNotification } from "~/lib/notification-reads.server";
+import {
+  listNotifications,
+  resolveNotification,
+} from "~/lib/notification-reads.server";
 
 const querySchema = z.object({
   id: z.coerce.number().int().positive().optional(),
@@ -42,46 +45,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
   }
   const { id, limit, filter } = parsed.data;
   const cursor = parseCursor(parsed.data.cursor);
-  const rows = db
-    .select()
-    .from(notifications)
-    .where(
-      and(eq(notifications.recipientId, recipientId), notRetentionExpired())
-    )
-    .orderBy(desc(notifications.createdAt), desc(notifications.id))
-    .all();
-  const items = [];
-  for (const row of rows) {
-    const target = await resolveNotification(request, row);
-    if (target)
-      items.push({
-        id: row.id,
-        kind: row.kind,
-        createdAt: row.createdAt,
-        readAt: row.readAt,
-        target,
-      });
-  }
-  const item = id === undefined ? null : items.find((item) => item.id === id);
-  if (id !== undefined && !item) throw data("Unavailable", { status: 404 });
-  const candidates = items.filter(
-    (item) =>
-      (filter === "all" || item.readAt === null) &&
-      (!cursor ||
-        item.createdAt < cursor.createdAt ||
-        (item.createdAt === cursor.createdAt && item.id < cursor.id))
-  );
-  const page = candidates.slice(0, limit);
-  const last = page.at(-1);
-  return {
-    item: item ?? null,
-    items: page,
-    unreadCount: items.filter((item) => item.readAt === null).length,
-    nextCursor:
-      candidates.length > limit && last
-        ? JSON.stringify({ createdAt: last.createdAt, id: last.id })
-        : null,
-  };
+  const result = await listNotifications(request, recipientId, {
+    id,
+    limit,
+    filter,
+    cursor,
+  });
+  if (id !== undefined && !result.item)
+    throw data("Unavailable", { status: 404 });
+  return result;
 }
 
 const actionSchema = z.discriminatedUnion("intent", [
