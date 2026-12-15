@@ -1,9 +1,10 @@
-import { and, desc, eq, gt, lte, isNull, max } from "drizzle-orm";
+import { and, desc, eq, lte, isNull, max } from "drizzle-orm";
 import { data, type LoaderFunctionArgs } from "react-router";
 import { z } from "zod";
 import { db } from "~/db";
 import { notifications, users } from "~/db/schema";
 import { requireUserId } from "~/lib/access.server";
+import { notRetentionExpired } from "~/lib/notification-lifecycle.server";
 import { resolveNotification } from "~/lib/notification-reads.server";
 
 const querySchema = z.object({
@@ -45,13 +46,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     .select()
     .from(notifications)
     .where(
-      and(
-        eq(notifications.recipientId, recipientId),
-        gt(
-          notifications.createdAt,
-          new Date(Date.now() - 90 * 86400000).toISOString()
-        )
-      )
+      and(eq(notifications.recipientId, recipientId), notRetentionExpired())
     )
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .all();
@@ -132,10 +127,7 @@ export async function action({ request }: LoaderFunctionArgs) {
           eq(notifications.recipientId, recipientId),
           lte(notifications.id, watermark),
           isNull(notifications.readAt),
-          gt(
-            notifications.createdAt,
-            new Date(Date.now() - 90 * 86400000).toISOString()
-          )
+          notRetentionExpired()
         )
       )
       .all();
@@ -161,10 +153,7 @@ export async function action({ request }: LoaderFunctionArgs) {
       and(
         eq(notifications.id, parsed.data.id),
         eq(notifications.recipientId, recipientId),
-        gt(
-          notifications.createdAt,
-          new Date(Date.now() - 90 * 86400000).toISOString()
-        )
+        notRetentionExpired()
       )
     )
     .get();

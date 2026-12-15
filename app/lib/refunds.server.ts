@@ -27,6 +27,7 @@ import {
   UserRole,
 } from "~/db/schema";
 import { createNotifications } from "~/lib/notifications.server";
+import { pruneInaccessibleNotifications } from "~/lib/notification-lifecycle.server";
 import type { Email } from "~/lib/mailer.server";
 import { formatPrice } from "~/lib/utils";
 import {
@@ -738,6 +739,8 @@ export function approveRefundRequest(
           .run();
       }
     }
+
+    pruneInaccessibleNotifications(tx, { recipientIds: [purchase.userId] });
 
     tx.update(refunds)
       .set({
