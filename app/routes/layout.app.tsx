@@ -1,8 +1,10 @@
-import { Outlet } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Outlet, useRevalidator } from "react-router";
 import type { Route } from "./+types/layout.app";
 import { Sidebar } from "~/components/sidebar";
 import { DevUI } from "~/components/dev-ui";
 import { Toaster } from "sonner";
+import { createNotificationPoller } from "~/lib/notification-poller";
 import { getCurrentUserId, getDevCountry } from "~/lib/session";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { eq, and, or, sql, desc } from "drizzle-orm";
@@ -238,6 +240,67 @@ export async function loader({ request }: Route.LoaderArgs) {
   };
 }
 
+function NotificationRefresher() {
+  const revalidator = useRevalidator();
+  const revalidate = useRef(revalidator.revalidate);
+  revalidate.current = revalidator.revalidate;
+  const busy = useRef(false);
+  busy.current = revalidator.state !== "idle";
+  const [failed, setFailed] = useState(false);
+  const pollerRef = useRef<ReturnType<typeof createNotificationPoller>>(null);
+
+  useEffect(() => {
+    const poller = createNotificationPoller({
+      probe: async (signal) => {
+        const response = await fetch("/api/notifications?limit=1", {
+          signal,
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(String(response.status));
+      },
+      onSuccess: () => {
+        setFailed(false);
+        if (!busy.current) void revalidate.current();
+      },
+      onError: () => setFailed(true),
+    });
+    pollerRef.current = poller;
+    poller.setVisible(document.visibilityState === "visible");
+    poller.start();
+    const refresh = () => poller.refreshNow();
+    const onVisibility = () =>
+      poller.setVisible(document.visibilityState === "visible");
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+      poller.stop();
+      pollerRef.current = null;
+    };
+  }, []);
+
+  if (!failed) return null;
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-3 border-b bg-destructive/10 px-4 py-2 text-sm"
+    >
+      <span>Notifications could not be refreshed. Showing the last update.</span>
+      <button
+        type="button"
+        className="underline"
+        onClick={() => pollerRef.current?.refreshNow()}
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const {
     notificationsEnabled,
@@ -261,6 +324,9 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         unreadCount={unreadCount}
       />
       <main className="flex-1 overflow-y-auto">
+        {notificationsEnabled && currentUser && (
+          <NotificationRefresher key={currentUser.id} />
+        )}
         <Outlet />
       </main>
       <DevUI
