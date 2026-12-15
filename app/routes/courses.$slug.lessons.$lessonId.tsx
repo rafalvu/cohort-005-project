@@ -54,6 +54,7 @@ import { renderMarkdown } from "~/lib/markdown.server";
 import { YouTubePlayer } from "~/components/youtube-player";
 import { data, isRouteErrorResponse } from "react-router";
 import { z } from "zod";
+import { pruneInaccessibleNotifications } from "~/lib/notification-lifecycle.server";
 import { COUNTRIES } from "~/lib/ppp";
 import { parseFormData, parseParams } from "~/lib/validation";
 
@@ -437,12 +438,21 @@ function deleteComment(commentId: number, userId: number, isStaff: boolean) {
     return existing;
   }
 
-  return db
-    .update(comments)
-    .set({ deletedAt: new Date().toISOString() })
-    .where(eq(comments.id, commentId))
-    .returning()
-    .get();
+  return db.transaction((tx) => {
+    const deleted = tx
+      .update(comments)
+      .set({ deletedAt: new Date().toISOString() })
+      .where(eq(comments.id, commentId))
+      .returning()
+      .get();
+    pruneInaccessibleNotifications(
+      tx,
+      existing.parentId === null
+        ? { questionId: commentId }
+        : { replyId: commentId }
+    );
+    return deleted;
+  });
 }
 
 function getQuizByLessonId(lessonId: number) {
