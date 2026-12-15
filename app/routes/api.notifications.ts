@@ -1,3 +1,4 @@
+import { isNotificationsEnabled } from "~/lib/notification-gate.server";
 import { and, eq, lte, isNull, max } from "drizzle-orm";
 import { data, type LoaderFunctionArgs } from "react-router";
 import { z } from "zod";
@@ -30,7 +31,7 @@ function parseCursor(value: string | undefined) {
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  if (process.env.CADENCE_NOTIFICATIONS_ENABLED !== "true")
+  if (!isNotificationsEnabled())
     throw data("Unavailable", { status: 404 });
   const recipientId = await requireUserId(request);
   if (!db.select().from(users).where(eq(users.id, recipientId)).get())
@@ -64,7 +65,7 @@ const actionSchema = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("read-all") }),
 ]);
 export async function action({ request }: LoaderFunctionArgs) {
-  if (process.env.CADENCE_NOTIFICATIONS_ENABLED !== "true")
+  if (!isNotificationsEnabled())
     throw data("Unavailable", { status: 404 });
   // Capture synchronously at invocation, before session/body work can admit arrivals.
   const watermark =

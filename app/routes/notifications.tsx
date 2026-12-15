@@ -1,3 +1,4 @@
+import { isNotificationsEnabled } from "~/lib/notification-gate.server";
 import { useEffect, useRef } from "react";
 import {
   Link,
@@ -31,7 +32,7 @@ export function meta() {
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  if (process.env.CADENCE_NOTIFICATIONS_ENABLED !== "true")
+  if (!isNotificationsEnabled())
     throw data("Unavailable", { status: 404 });
   const recipientId = await requireUserId(request);
   const query = querySchema.parse(

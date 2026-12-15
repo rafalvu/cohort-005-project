@@ -1,3 +1,4 @@
+import { isNotificationsEnabled } from "~/lib/notification-gate.server";
 import { createHash } from "node:crypto";
 import { and, eq, or } from "drizzle-orm";
 import { data } from "react-router";
@@ -77,7 +78,7 @@ export function createDiscussionComment(
       .returning()
       .get();
     if (
-      process.env.CADENCE_NOTIFICATIONS_ENABLED === "true" &&
+      isNotificationsEnabled() &&
       parentId === null
     ) {
       const actor = tx.select().from(users).where(eq(users.id, userId)).get();
@@ -101,7 +102,7 @@ export function createDiscussionComment(
       );
     }
     if (
-      process.env.CADENCE_NOTIFICATIONS_ENABLED === "true" &&
+      isNotificationsEnabled() &&
       question &&
       question.deletedAt === null
     ) {
