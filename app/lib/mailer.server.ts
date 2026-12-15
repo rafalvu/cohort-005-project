@@ -12,6 +12,22 @@ export type Email = {
   body: string;
 };
 
+export type MailErrorCategory =
+  "configuration" | "rejected" | "timeout" | "transport";
+
+/** Carries only a category and optional status: never recipients or bodies. */
+export class MailError extends Error {
+  constructor(
+    readonly category: MailErrorCategory,
+    readonly status?: number
+  ) {
+    super(`Email failed: ${category}${status ? ` (${status})` : ""}`);
+    this.name = "MailError";
+  }
+}
+
+const POSTMARK_TIMEOUT_MS = 10_000;
+
 export interface MailTransport {
   send(email: Email): Promise<void>;
 }
@@ -21,27 +37,34 @@ const FROM_ADDRESS = "Cadence <hello@cadence.dev>";
 export function postmarkTransport(serverToken: string): MailTransport {
   return {
     async send(email) {
-      const response = await fetch("https://api.postmarkapp.com/email", {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          "X-Postmark-Server-Token": serverToken,
-        },
-        body: JSON.stringify({
-          From: FROM_ADDRESS,
-          To: email.to,
-          Subject: email.subject,
-          TextBody: email.body,
-          MessageStream: "outbound",
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          `Postmark rejected the email to ${email.to}: ${response.status}`
+      let response: Response;
+      try {
+        response = await fetch("https://api.postmarkapp.com/email", {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "X-Postmark-Server-Token": serverToken,
+          },
+          body: JSON.stringify({
+            From: FROM_ADDRESS,
+            To: email.to,
+            Subject: email.subject,
+            TextBody: email.body,
+            MessageStream: "outbound",
+          }),
+          signal: AbortSignal.timeout(POSTMARK_TIMEOUT_MS),
+        });
+      } catch (error) {
+        const name = (error as Error | undefined)?.name;
+        throw new MailError(
+          name === "TimeoutError" || name === "AbortError"
+            ? "timeout"
+            : "transport"
         );
       }
+
+      if (!response.ok) throw new MailError("rejected", response.status);
     },
   };
 }
@@ -61,7 +84,15 @@ export function outboxTransport(directory: string): MailTransport {
 
 function defaultTransport(): MailTransport {
   const token = process.env.POSTMARK_SERVER_TOKEN;
-  return token ? postmarkTransport(token) : outboxTransport(".outbox");
+  if (token) return postmarkTransport(token);
+  // Production never falls back to the development outbox.
+  if (process.env.NODE_ENV === "production")
+    return {
+      async send() {
+        throw new MailError("configuration");
+      },
+    };
+  return outboxTransport(".outbox");
 }
 
 export async function sendEmail(

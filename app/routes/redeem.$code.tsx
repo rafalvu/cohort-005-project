@@ -1,3 +1,4 @@
+import { isNotificationsEnabled } from "~/lib/notification-gate.server";
 import { Link, useFetcher, redirect } from "react-router";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -130,7 +131,7 @@ function redeemCoupon(
         .returning()
         .get();
 
-      if (process.env.CADENCE_NOTIFICATIONS_ENABLED === "true") {
+      if (isNotificationsEnabled()) {
         const recipientIds = tx
           .select({ userId: teamMembers.userId })
           .from(teamMembers)

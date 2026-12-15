@@ -36,7 +36,11 @@ beforeEach(() => {
 
   platformAdmin = db
     .insert(schema.users)
-    .values({ name: "Pat Admin", email: "pat@example.com", role: UserRole.Admin })
+    .values({
+      name: "Pat Admin",
+      email: "pat@example.com",
+      role: UserRole.Admin,
+    })
     .returning()
     .get();
 
@@ -161,7 +165,13 @@ describe("raising a Refund Request", () => {
   it("lets the buyer raise one on an Individual Purchase inside the window", () => {
     const purchase = buyForSelf(base.user.id);
 
-    const result = raiseRefundRequest(db, purchase.id, base.user.id, "Nope.", NOW);
+    const result = raiseRefundRequest(
+      db,
+      purchase.id,
+      base.user.id,
+      "Nope.",
+      NOW
+    );
 
     expect(result).toMatchObject({ ok: true, kind: "individual_purchase" });
   });
@@ -170,25 +180,27 @@ describe("raising a Refund Request", () => {
     const purchase = buyForSelf(base.user.id);
     const someoneElse = addLearner("Ben");
 
-    expect(checkRefundRequest(db, purchase.id, someoneElse.id, NOW)).toMatchObject(
-      { ok: false, status: 404 }
-    );
+    expect(
+      checkRefundRequest(db, purchase.id, someoneElse.id, NOW)
+    ).toMatchObject({ ok: false, status: 404 });
   });
 
   it("allows only one Open Refund Request per Purchase", () => {
     const purchase = buyForSelf(base.user.id);
     raise(purchase.id, base.user.id);
 
-    expect(checkRefundRequest(db, purchase.id, base.user.id, NOW)).toMatchObject(
-      { ok: false, status: 409 }
-    );
+    expect(
+      checkRefundRequest(db, purchase.id, base.user.id, NOW)
+    ).toMatchObject({ ok: false, status: 409 });
   });
 
   it("keeps the fourteenth day open and closes the fifteenth", () => {
     const onDay14 = buyForSelf(base.user.id, 14);
     const onDay15 = buyForSelf(addLearner("Ben").id, 15);
 
-    expect(checkRefundRequest(db, onDay14.id, onDay14.userId, NOW).ok).toBe(true);
+    expect(checkRefundRequest(db, onDay14.id, onDay14.userId, NOW).ok).toBe(
+      true
+    );
     expect(
       checkRefundRequest(db, onDay15.id, onDay15.userId, NOW)
     ).toMatchObject({ ok: false, error: "The 14-day window has closed." });
@@ -206,23 +218,33 @@ describe("raising a Refund Request", () => {
       )
       .run();
 
-    expect(checkRefundRequest(db, purchase.id, base.user.id, NOW)).toMatchObject(
-      { ok: false, status: 403 }
-    );
+    expect(
+      checkRefundRequest(db, purchase.id, base.user.id, NOW)
+    ).toMatchObject({ ok: false, status: 403 });
   });
 
   it("refuses a buyer who has watched two hours", () => {
     const purchase = buyForSelf(base.user.id);
     db.insert(schema.videoWatchEvents)
       .values([
-        { userId: base.user.id, lessonId: lessonIds[0], eventType: "progress", positionSeconds: 3600 },
-        { userId: base.user.id, lessonId: lessonIds[1], eventType: "progress", positionSeconds: 3600 },
+        {
+          userId: base.user.id,
+          lessonId: lessonIds[0],
+          eventType: "progress",
+          positionSeconds: 3600,
+        },
+        {
+          userId: base.user.id,
+          lessonId: lessonIds[1],
+          eventType: "progress",
+          positionSeconds: 3600,
+        },
       ])
       .run();
 
-    expect(checkRefundRequest(db, purchase.id, base.user.id, NOW)).toMatchObject(
-      { ok: false, status: 403 }
-    );
+    expect(
+      checkRefundRequest(db, purchase.id, base.user.id, NOW)
+    ).toMatchObject({ ok: false, status: 403 });
   });
 
   it("refuses a Team Licence with a Claimed Seat", () => {
@@ -230,7 +252,9 @@ describe("raising a Refund Request", () => {
     const { purchase, seats } = buySeats(teamAdmin.id, 3);
     claimSeat(seats[0].id, addLearner("Ben").id);
 
-    expect(checkRefundRequest(db, purchase.id, teamAdmin.id, NOW)).toMatchObject({
+    expect(
+      checkRefundRequest(db, purchase.id, teamAdmin.id, NOW)
+    ).toMatchObject({
       ok: false,
       status: 403,
     });
@@ -242,10 +266,12 @@ describe("the refund offer on the course page", () => {
     const individual = buyForSelf(base.user.id, 3);
     buySeats(base.user.id, 5, 1);
 
-    expect(getRefundOffer(db, base.user.id, base.course.id, NOW)).toMatchObject({
-      purchaseId: individual.id,
-      amount: 7900,
-    });
+    expect(getRefundOffer(db, base.user.id, base.course.id, NOW)).toMatchObject(
+      {
+        purchaseId: individual.id,
+        amount: 7900,
+      }
+    );
   });
 
   it("offers nothing once the purchase has been refunded", () => {
@@ -335,7 +361,9 @@ describe("approving a Refund Request", () => {
     // Seats are on hold while Open, but older data can still hold a claim.
     claimSeat(seats[0].id, addLearner("Ben").id);
 
-    expect(approveRefundRequest(db, id, platformAdmin.id, null, NOW)).toMatchObject({
+    expect(
+      approveRefundRequest(db, id, platformAdmin.id, null, NOW)
+    ).toMatchObject({
       ok: false,
       status: 409,
     });
@@ -364,8 +392,9 @@ describe("approving a Refund Request", () => {
 
     if (!result.ok) throw new Error(result.error);
     expect(result.email.to).toBe("test@example.com");
-    expect(result.email.subject).toBe("Refund approved — Test Course");
-    expect(result.email.body).toContain("$79.00");
+    expect(result.email.subject).toBe("Your refund request was approved");
+    expect(result.email.body).toContain("does not mean the money has already");
+    expect(result.email.body).not.toMatch(/\$79|Test Course|test@example/);
   });
 });
 
@@ -374,7 +403,9 @@ describe("declining a Refund Request", () => {
     const purchase = buyForSelf(base.user.id);
     const id = raise(purchase.id, base.user.id);
 
-    expect(declineRefundRequest(db, id, platformAdmin.id, "  ", NOW)).toMatchObject({
+    expect(
+      declineRefundRequest(db, id, platformAdmin.id, "  ", NOW)
+    ).toMatchObject({
       ok: false,
       status: 400,
     });
@@ -393,9 +424,11 @@ describe("declining a Refund Request", () => {
     );
 
     if (!result.ok) throw new Error(result.error);
-    expect(result.email.body).toContain("You finished the course.");
+    expect(result.email.body).not.toContain("You finished the course.");
     expect(isEnrolled(base.user.id)).toBe(true);
-    expect(checkRefundRequest(db, purchase.id, base.user.id, NOW).ok).toBe(true);
+    expect(checkRefundRequest(db, purchase.id, base.user.id, NOW).ok).toBe(
+      true
+    );
   });
 
   it("frees a Team Licence's Seats again", () => {

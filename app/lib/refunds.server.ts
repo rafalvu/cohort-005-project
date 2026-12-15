@@ -1,3 +1,4 @@
+import { isNotificationsEnabled } from "~/lib/notification-gate.server";
 import {
   and,
   asc,
@@ -27,8 +28,8 @@ import {
   UserRole,
 } from "~/db/schema";
 import { createNotifications } from "~/lib/notifications.server";
+import { pruneInaccessibleNotifications } from "~/lib/notification-lifecycle.server";
 import type { Email } from "~/lib/mailer.server";
-import { formatPrice } from "~/lib/utils";
 import {
   REFUND_COMPLETION_LIMIT,
   REFUND_WATCH_LIMIT_SECONDS,
@@ -430,7 +431,7 @@ export function raiseRefundRequest(
       .returning()
       .get();
 
-    if (process.env.CADENCE_NOTIFICATIONS_ENABLED === "true") {
+    if (isNotificationsEnabled()) {
       const recipients = tx
         .select({ id: users.id })
         .from(users)
@@ -456,14 +457,13 @@ export function raiseRefundRequest(
       kind: kindOf(getSeats(tx, purchase.id)),
       email: {
         to: buyer.email,
-        subject: `Refund requested — ${course.title}`,
+        subject: "Your refund request was received",
         body: [
-          `Hi ${buyer.name},`,
+          "Hi,",
           "",
-          `We have your refund request for "${course.title}".`,
-          `The refund is for ${formatPrice(purchase.amountPaid)}, the amount you paid.`,
+          "We have received your refund request. Our team reviews every request by hand and we will email you again when there is a decision.",
           "",
-          "Our team reviews every refund request by hand. You do not need to do anything else — we will email you again when it is done.",
+          `Sign in to see the details: ${destinationUrl(kindOf(getSeats(tx, purchase.id)))}`,
           "",
           "— The Cadence team",
         ].join("\n"),
@@ -739,6 +739,8 @@ export function approveRefundRequest(
       }
     }
 
+    pruneInaccessibleNotifications(tx, { recipientIds: [purchase.userId] });
+
     tx.update(refunds)
       .set({
         status: RefundStatus.Approved,
@@ -831,7 +833,7 @@ function createDecisionNotification(
   kind: "refund_approved" | "refund_declined",
   now: Date
 ) {
-  if (process.env.CADENCE_NOTIFICATIONS_ENABLED !== "true") return;
+  if (!isNotificationsEnabled()) return;
 
   createNotifications(
     tx,
@@ -851,45 +853,42 @@ function buildDecisionEmail(
   db: Queryable,
   purchase: Purchase,
   decision: RefundStatus.Approved | RefundStatus.Declined,
-  note: string | null
+  _note: string | null
 ): Email {
   const buyer = db
     .select()
     .from(users)
     .where(eq(users.id, purchase.userId))
     .get();
-  const course = db
-    .select()
-    .from(courses)
-    .where(eq(courses.id, purchase.courseId))
-    .get();
 
-  const courseTitle = course?.title ?? "your course";
-  const noteLines = note ? ["", note] : [];
-
+  // Notes, course titles and amounts stay out of external email previews.
   const middle =
     decision === RefundStatus.Approved
       ? [
-          `We have approved your refund request for "${courseTitle}".`,
-          `${formatPrice(purchase.amountPaid)}, the full amount you paid, is on its way back to you.`,
-          ...noteLines,
+          "Your refund request has been approved. This is a decision: it does not mean the money has already reached you, and timing depends on your payment provider.",
         ]
-      : [
-          `We have looked at your refund request for "${courseTitle}" and decided not to refund it.`,
-          ...noteLines,
-          "",
-          "You still have everything you bought. If something changes, you can raise a new refund request.",
-        ];
+      : ["We have decided not to refund your request."];
 
   return {
     to: buyer?.email ?? "",
-    subject: `Refund ${decision} — ${courseTitle}`,
+    subject:
+      decision === RefundStatus.Approved
+        ? "Your refund request was approved"
+        : "Your refund request was declined",
     body: [
-      `Hi ${buyer?.name ?? "there"},`,
+      "Hi,",
       "",
       ...middle,
+      "",
+      `Sign in to see the details: ${destinationUrl(kindOf(getSeats(db, purchase.id)))}`,
       "",
       "— The Cadence team",
     ].join("\n"),
   };
+}
+
+/** Authenticated destination; the route enforces ownership on arrival. */
+function destinationUrl(kind: PurchaseKind): string {
+  const base = (process.env.APP_BASE_URL ?? "").replace(/\/$/, "");
+  return `${base}${kind === "team_licence" ? "/team" : "/settings"}`;
 }
