@@ -8,6 +8,7 @@ import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { eq, and, or, sql, desc } from "drizzle-orm";
 import { db } from "~/db";
 import { cleanupNotifications } from "~/lib/notification-lifecycle.server";
+import { listNotifications } from "~/lib/notification-reads.server";
 import {
   users,
   courses,
@@ -204,7 +205,22 @@ export async function loader({ request }: Route.LoaderArgs) {
       })
     : [];
 
+  const notificationsEnabled =
+    process.env.CADENCE_NOTIFICATIONS_ENABLED === "true" && !!currentUser;
+  const unreadCount =
+    notificationsEnabled && currentUserId
+      ? (
+          await listNotifications(request, currentUserId, {
+            limit: 1,
+            filter: "unread",
+            cursor: null,
+          })
+        ).unreadCount
+      : 0;
+
   return {
+    notificationsEnabled,
+    unreadCount,
     users: users.map((u) => ({ id: u.id, name: u.name, role: u.role })),
     currentUser: currentUser
       ? {
@@ -224,6 +240,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const {
+    notificationsEnabled,
+    unreadCount,
     users,
     currentUser,
     recentCourses,
@@ -239,6 +257,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         currentUser={currentUser}
         recentCourses={recentCourses}
         isTeamAdmin={userIsTeamAdmin}
+        notificationsEnabled={notificationsEnabled}
+        unreadCount={unreadCount}
       />
       <main className="flex-1 overflow-y-auto">
         <Outlet />
