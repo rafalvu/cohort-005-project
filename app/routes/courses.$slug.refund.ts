@@ -7,7 +7,7 @@ import { courses, purchases } from "~/db/schema";
 import { eq } from "drizzle-orm";
 import { parseFormData, parseParams } from "~/lib/validation";
 import { raiseRefundRequest } from "~/lib/refunds.server";
-import { sendEmail } from "~/lib/mailer.server";
+import { deliverAfterCommit } from "~/lib/email-delivery.server";
 
 const refundParamsSchema = z.object({
   slug: z.string().min(1),
@@ -74,7 +74,13 @@ export async function action({ params, request }: Route.ActionArgs) {
     throw data(result.error, { status: result.status });
   }
 
-  await sendEmail(result.email);
+  const delivery = await deliverAfterCommit(
+    result.email,
+    `refund-request:${result.refundRequestId}`
+  );
 
-  return redirect(result.kind === "team_licence" ? "/team" : "/settings");
+  const destination = result.kind === "team_licence" ? "/team" : "/settings";
+  return redirect(
+    delivery.code ? `${destination}?refund_email=${delivery.code}` : destination
+  );
 }
