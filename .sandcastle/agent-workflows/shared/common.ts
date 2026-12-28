@@ -31,6 +31,6 @@ export const writeJson = (filename: string, value: unknown): void => {
 export const copilotAgent = () =>
   sandcastle.copilot("claude-opus-5-5", {
     env: {
-      COPILOT_OAUTH_TOKEN: required("COPILOT_OAUTH_TOKEN"),
+      COPILOT_GITHUB_TOKEN: required("COPILOT_OAUTH_TOKEN"),
     },
   });
