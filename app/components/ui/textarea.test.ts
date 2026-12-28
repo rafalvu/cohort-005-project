@@ -8,19 +8,17 @@ function render(props: ComponentProps<"textarea">) {
 }
 
 describe("Textarea height", () => {
-  it("is at least as tall as the rows asked for", () => {
-    expect(render({ rows: 6 })).toContain(
-      "min-height:max(4rem, calc(6lh + 1rem + 2px))"
-    );
+  it("hands the rows asked for to the minimum height", () => {
+    const html = render({ rows: 6 });
+
+    expect(html).toContain("--textarea-rows:6");
+    expect(html).toContain("var(--textarea-rows,0)");
   });
 
-  it("sets no minimum of its own without rows", () => {
-    expect(render({})).not.toContain("min-height:");
-  });
+  it("lets the caller's min-height class win", () => {
+    const html = render({ rows: 6, className: "min-h-40" });
 
-  it("lets the caller's style win", () => {
-    const html = render({ rows: 6, style: { minHeight: "10px" } });
-
-    expect(html).toContain('style="min-height:10px"');
+    expect(html).toContain("min-h-40");
+    expect(html).not.toContain("var(--textarea-rows");
   });
 });
