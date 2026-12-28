@@ -132,6 +132,13 @@ jobs:
       - name: Install Copilot
         run: npm install -g @github/copilot
 
+      - name: Install agent-browser
+        # Every run that drives the app needs it, and the runner already has
+        # Chrome: point agent-browser at it rather than downloading another.
+        run: |
+          npm install -g agent-browser
+          echo "AGENT_BROWSER_EXECUTABLE_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+
       - name: Migrate and seed the database
         # The agent gets a real database, because half of this repo's checks
         # need one. It is disposable: a fresh one, migrated and seeded, on

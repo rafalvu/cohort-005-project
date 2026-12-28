@@ -1,7 +1,11 @@
 // Fails when a file is too big for an agent to read and edit in one go.
 // Tokens are estimated as bytes / 4, which is close enough for code.
-// Usage: node scripts/check-file-tokens.js <file>...
+// A file already over the limit at HEAD may be edited as long as it does not
+// grow: the limit is a ratchet, so a small fix never forces a split.
+// Usage: node scripts/check-file-tokens.js [file...]
+// With no files, it checks everything that differs from HEAD.
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const MAX_TOKENS = 5000;
@@ -17,8 +21,34 @@ const IGNORED = [
 
 const isBinary = (contents) => contents.subarray(0, 8000).includes(0);
 
-const oversized = process.argv
-  .slice(2)
+const git = (...args) => {
+  try {
+    return execFileSync("git", args, {
+      encoding: "buffer",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return null;
+  }
+};
+
+const changedFiles = () =>
+  [
+    git("diff", "--name-only", "--diff-filter=d", "HEAD"),
+    git("ls-files", "--others", "--exclude-standard"),
+  ]
+    .flatMap((output) => (output ? output.toString().split("\n") : []))
+    .filter(Boolean);
+
+const tokensAtHead = (file) => {
+  const contents = git("show", `HEAD:${file}`);
+  return contents ? Math.ceil(contents.length / BYTES_PER_TOKEN) : 0;
+};
+
+const args = process.argv.slice(2);
+
+const oversized = (args.length > 0 ? args : changedFiles())
   .map((file) => file.replaceAll("\\", "/").replace(`${process.cwd()}/`, ""))
   .filter((file) => !IGNORED.some((pattern) => pattern.test(file)))
   .map((file) => ({ file, contents: readFileSync(file) }))
@@ -27,12 +57,16 @@ const oversized = process.argv
     file,
     tokens: Math.ceil(contents.length / BYTES_PER_TOKEN),
   }))
-  .filter(({ tokens }) => tokens > MAX_TOKENS);
+  .filter(({ tokens }) => tokens > MAX_TOKENS)
+  .map(({ file, tokens }) => ({ file, tokens, before: tokensAtHead(file) }))
+  .filter(({ tokens, before }) => tokens > before);
 
 if (oversized.length > 0) {
-  console.error(`These files are over ${MAX_TOKENS} tokens (bytes / 4):\n`);
-  for (const { file, tokens } of oversized) {
-    console.error(`  ${file}: ~${tokens} tokens`);
+  console.error(
+    `These files are over ${MAX_TOKENS} tokens (bytes / 4) and grew:\n`
+  );
+  for (const { file, tokens, before } of oversized) {
+    console.error(`  ${file}: ~${tokens} tokens (was ~${before})`);
   }
   console.error(`
 Split each file before you commit. Do not delete code or squash it onto fewer

@@ -42,9 +42,19 @@ Test setup calls the module's own functions. When the function you need does
 not exist, add it to the module rather than inserting rows directly, so a
 change to how the module stores its data leaves its tests alone.
 
-## Keep files under 5000 tokens
+## A fix for one screen stays on that screen
 
-Keep every file under 5000 tokens.
+A ticket about one page does not change a shared primitive in
+`app/components/ui`. Every caller of the primitive changes with it, and the
+ticket did not ask for that. Style the page's own markup. When the primitive
+itself is wrong, grep every caller and check each page you changed before you
+commit, and say in the pull request which pages moved.
+
+## Name a value once
+
+A number in a calc, a class or a value that restates another one (`1rem` for
+`py-2`, `2px` for `border`) drifts the moment either side changes. Reference
+the source: a class, a CSS variable, a shared constant.
 
 ## Wrap related writes in a transaction
 

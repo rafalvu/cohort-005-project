@@ -130,9 +130,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 1. The diff: the agent takes it against `origin/$BASE_REF`, the
-          #    base as it is now, three-dot, so anything pushed to the base
-          #    since the PR opened is not blamed on the PR.
+          # 1. The diff: /tmp/review.diff, taken against `origin/$BASE_REF`, the
+          #    base as it is now, so anything pushed to the base since the PR
+          #    opened is not blamed on the PR.
           # 2. The standards: CODING_STANDARDS.md, in the checkout.
           # 3. The spec. Whatever issue this PR closes — found in the PR body,
           #    which is the one thing here we do read from the PR. If there is
@@ -151,6 +151,10 @@ jobs:
           fi
           cat /tmp/review-spec.md
 
+          # The checkout is the PR's head, so this is the whole diff, ready for
+          # the agent to read once.
+          git diff --merge-base "origin/$BASE_REF" > /tmp/review.diff
+
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
@@ -162,6 +166,13 @@ jobs:
 
       - name: Install Github Copilot
         run: npm install -g @github/copilot
+
+      - name: Install agent-browser
+        # Every run that drives the app needs it, and the runner already has
+        # Chrome: point agent-browser at it rather than downloading another.
+        run: |
+          npm install -g agent-browser
+          echo "AGENT_BROWSER_EXECUTABLE_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
 
       - name: Migrate and seed the database
         # The pre-commit hook runs on every commit the agent makes, and the

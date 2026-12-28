@@ -12,6 +12,24 @@ npm install -g agent-browser
 agent-browser install
 ```
 
+The agent workflows' runners install it themselves and set
+`AGENT_BROWSER_EXECUTABLE_PATH` to the runner's Chrome, so `agent-browser`
+works there without `agent-browser install`.
+
+## Sign in
+
+The app has no login page. The session cookie is set by posting a seeded user
+id, from the page's own origin so the cookie lands in the browser:
+
+```bash
+agent-browser open http://localhost:5173/courses
+agent-browser eval "fetch('/api/switch-user',{method:'POST',body:new URLSearchParams({userId:'5'})}).then(r=>r.status)"
+```
+
+User `5` is a seeded student with enrollments, including
+`/courses/introduction-to-typescript/lessons/18`. For another role or a user
+enrolled in a particular course, read `users` and `enrollments` from `data.db`.
+
 ## Asking your own question
 
 Start the app with `npm run dev` first. The examples below use
