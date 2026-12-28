@@ -147,11 +147,11 @@ jobs:
             gh issue edit "$n" --add-label "agent:in-progress"
           done
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         if: steps.batch.outputs.numbers != '[]'
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
 
       - name: Install dependencies
