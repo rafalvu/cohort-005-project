@@ -29,7 +29,7 @@ export const writeJson = (filename: string, value: unknown): void => {
 // use any tool. Claude Code also accepts `permissionMode: "auto"` here for
 // AI-mediated approvals instead (Claude only; other agents don't offer it).
 export const copilotAgent = () =>
-  sandcastle.copilot("claude-opus-5-5", {
+  sandcastle.copilot("claude-sonnet-5-6", {
     env: {
       COPILOT_GITHUB_TOKEN: required("COPILOT_OAUTH_TOKEN"),
     },
