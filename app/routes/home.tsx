@@ -26,6 +26,22 @@ import { eq } from "drizzle-orm";
 import { db } from "~/db";
 import { users } from "~/db/schema";
 import { landingPage } from "~/modules/landing-page/index.server";
+import type { ShowcaseCourse } from "~/modules/landing-page/index.server";
+
+function CourseByline({ course }: { course: ShowcaseCourse }) {
+  return (
+    <CardFooter className="flex items-center justify-between text-xs text-muted-foreground">
+      <span className="flex items-center gap-1">
+        <User className="size-3" />
+        {course.instructorName}
+      </span>
+      <span className="flex items-center gap-1">
+        <BookOpen className="size-3" />
+        {course.lessonCount} lessons
+      </span>
+    </CardFooter>
+  );
+}
 
 function getAllUsers() {
   return db.select().from(users).all();
@@ -182,16 +198,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   {spotlight.description}
                 </p>
               </CardContent>
-              <CardFooter className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <User className="size-3" />
-                  {spotlight.instructorName}
-                </span>
-                <span className="flex items-center gap-1">
-                  <BookOpen className="size-3" />
-                  {spotlight.lessonCount} lessons
-                </span>
-              </CardFooter>
+              <CourseByline course={spotlight} />
             </Card>
           </Link>
         )}
@@ -272,16 +279,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                       {course.description}
                     </p>
                   </CardContent>
-                  <CardFooter className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <User className="size-3" />
-                      {course.instructorName}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <BookOpen className="size-3" />
-                      {course.lessonCount} lessons
-                    </span>
-                  </CardFooter>
+                  <CourseByline course={course} />
                 </Card>
               </Link>
             ))}
