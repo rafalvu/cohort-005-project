@@ -21,6 +21,7 @@ import { CourseImage } from "~/components/course-image";
 import { DevUI } from "~/components/dev-ui";
 import { getCurrentUserId, getDevCountry } from "~/lib/session";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
+import { cn } from "~/lib/utils";
 import { eq } from "drizzle-orm";
 import { db } from "~/db";
 import { users } from "~/db/schema";
@@ -136,7 +137,12 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         </div>
       </header>
 
-      <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 lg:grid-cols-[3fr_2fr] lg:py-24">
+      <section
+        className={cn(
+          "mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 lg:py-24",
+          spotlight && "lg:grid-cols-[3fr_2fr]"
+        )}
+      >
         <div>
           <h1 className="text-5xl font-bold tracking-tight sm:text-6xl lg:text-7xl">
             Learn to code,
